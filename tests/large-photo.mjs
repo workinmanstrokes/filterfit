@@ -153,7 +153,7 @@ const fitted = fitLongEdge(8000, 6000, WORKING_LONG_EDGE);
 check('8000x6000 fits in a 1600 box', fitted.width === 1600 && fitted.height === 1200, `${fitted.width}x${fitted.height}`);
 const portrait = fitLongEdge(6000, 8000, WORKING_LONG_EDGE);
 check('oriented portrait fits in a 1600 box', portrait.width === 1200 && portrait.height === 1600, `${portrait.width}x${portrait.height}`);
-check('a 12MP web export is capped at 1600', fitLongEdge(4000, 3000, EXPORT_LONG_EDGE).width === 1600);
+check('a 12MP web export stays at 4000', fitLongEdge(4000, 3000, EXPORT_LONG_EDGE).width === 4000);
 
 const nativeOpts = cameraGetPhotoOptions('CAMERA', 'uri');
 check(
@@ -194,8 +194,8 @@ const exported = await loadPhoto(jpegFile(4000, 3000), {
   useWorker: false,
 });
 check(
-  'a 12MP export is capped at the working edge',
-  exported.width === 1600 && exported.height === 1200 && exported.downscaled === true && exportMock.calls[0].resizeWidth === 1600,
+  'a 12MP export fits inside EXPORT_LONG_EDGE',
+  exported.width === 4000 && exported.height === 3000 && exported.downscaled === false && !exportMock.calls[0].resizeWidth,
   `${exported.width}x${exported.height}`,
 );
 
@@ -270,21 +270,21 @@ function fakeCanvas() {
 }
 const big = { width: 8000, height: 6000 };
 const capped = outputSize(big, {});
-check('render refuses a full 8000px canvas', Math.max(capped.width, capped.height) === 1600, `${capped.width}x${capped.height}`);
+check('render refuses a full 8000px canvas', Math.max(capped.width, capped.height) === 4096, `${capped.width}x${capped.height}`);
 const normal = outputSize({ width: 4000, height: 3000 }, {});
-check('a 12MP render is capped at 1600', normal.width === 1600 && normal.height === 1200);
+check('a 12MP render stays at full size', normal.width === 4000 && normal.height === 3000);
 const previewCanvas = fakeCanvas();
 renderPreview(previewCanvas, big, FILTERS[1], 1, {});
 check('live preview of an 8000px photo is capped at 1600', Math.max(previewCanvas.width, previewCanvas.height) === 1600, `${previewCanvas.width}x${previewCanvas.height}`);
 const exportCanvas = fakeCanvas();
 renderFiltered(exportCanvas, big, FILTERS[1], 1, {});
-check('sync export of an 8000px photo is capped at 1600', Math.max(exportCanvas.width, exportCanvas.height) === 1600, `${exportCanvas.width}x${exportCanvas.height}`);
+check('sync export of an 8000px photo is capped at 4096', Math.max(exportCanvas.width, exportCanvas.height) === 4096, `${exportCanvas.width}x${exportCanvas.height}`);
 const asyncCanvas = fakeCanvas();
 const asyncStarted = performance.now();
 await renderFilteredAsync(asyncCanvas, { width: 3000, height: 2000 }, FILTERS[1], 0.8, { warmth: 10 });
 check(
-  'chunked export of a 12MP frame finishes inside the working cap',
-  asyncCanvas.width === 1600 && asyncCanvas.height === 1067 && performance.now() - asyncStarted < 3000,
+  'chunked export of a 12MP frame finishes inside the export cap',
+  asyncCanvas.width === 3000 && asyncCanvas.height === 2000 && performance.now() - asyncStarted < 3000,
   `${asyncCanvas.width}x${asyncCanvas.height}`,
 );
 

@@ -32,7 +32,7 @@ export function getFilter(id) {
 // Nothing is drawn larger than this, even for export. A 12MP photo
 // (~4000px) still exports at full size. A 50–200MP frame cannot allocate
 // a full-frame canvas if a downscale was skipped.
-export const MAX_RENDER_EDGE = 1600;
+export const MAX_RENDER_EDGE = 4096;
 export const PREVIEW_LONG_EDGE = 1600;
 export const THUMB_LONG_EDGE = 256;
 
@@ -197,11 +197,53 @@ function paintCss(ctx, canvas, image, filter, intensity, tune, maxSize) {
   return { width, height };
 }
 
-// Live view. One or two draws, no getImageData. Long edge stays at 1600.
+// Live view and 256px thumbnails. Uses the exact same per-pixel filter and
+// tune transforms as export so previews match exported output. The base
+// resized pixels are cached on the canvas so slider drags avoid re-drawing
+// and re-allocating. Long edge stays at PREVIEW_LONG_EDGE (1600).
 export function renderPreview(canvas, image, filter, intensity = 1, tune = {}, maxSize = PREVIEW_LONG_EDGE) {
   const ctx = canvas && canvas.getContext && canvas.getContext('2d');
   if (!ctx || !image) return canvas;
-  paintCss(ctx, canvas, image, filter, intensity, tune, maxSize || PREVIEW_LONG_EDGE);
+  const { width, height } = outputSize(image, { maxSize: maxSize || PREVIEW_LONG_EDGE });
+  const blend = Math.max(0, Math.min(1, Number(intensity) || 0));
+  const hasFilter = !!(filter && filter.apply && blend > 0);
+  const { brightness = 0, contrast = 0, warmth = 0, saturation = 0 } = tune;
+  const hasTune = !!(brightness || contrast || warmth || saturation);
+
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+
+  if (!hasFilter && !hasTune) {
+    ctx.clearRect(0, 0, width, height);
+    ctx.filter = 'none';
+    ctx.globalAlpha = 1;
+    ctx.drawImage(image, 0, 0, width, height);
+    return canvas;
+  }
+
+  let cache = canvas._previewCache;
+  if (!cache || cache.image !== image || cache.width !== width || cache.height !== height) {
+    ctx.clearRect(0, 0, width, height);
+    ctx.filter = 'none';
+    ctx.globalAlpha = 1;
+    ctx.drawImage(image, 0, 0, width, height);
+    const data = ctx.getImageData(0, 0, width, height);
+    cache = {
+      image,
+      width,
+      height,
+      base: new Uint8ClampedArray(data.data),
+      out: data,
+    };
+    canvas._previewCache = cache;
+  }
+
+  cache.out.data.set(cache.base);
+  if (hasFilter) applyFilterPixels(cache.out.data, 0, cache.out.data.length, filter, blend);
+  if (hasTune) applyTunePixels(cache.out.data, 0, cache.out.data.length, tune);
+  ctx.putImageData(cache.out, 0, 0);
   return canvas;
 }
 
