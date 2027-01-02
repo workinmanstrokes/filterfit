@@ -221,6 +221,9 @@ function photoErrorMessage(err) {
   if (err instanceof PhotoLoadError && err.code === 'timeout') {
     return 'That photo took too long to open. Try another one.';
   }
+  if (err instanceof PhotoLoadError && err.code === 'tooBig') {
+    return 'That photo is too large to open safely in this format. Try a JPEG or a smaller copy.';
+  }
   if (err instanceof PhotoLoadError && err.code === 'empty') return 'Choose a photo to continue.';
   return "Couldn't open that photo. Try another one.";
 }
@@ -696,7 +699,7 @@ $('exportBtn').addEventListener('click', async () => {
       URL.revokeObjectURL(a.href);
     }
     if (prepared.shrunk && !$('exportMsg').textContent) {
-      setExportMsg('Exported a smaller copy — the original photo was too large.');
+      setExportMsg(`Exported a smaller copy (up to ${EXPORT_LONG_EDGE}px) — the original photo was larger.`);
     }
   } catch {
     setExportMsg("Couldn't export that photo. Try again.");

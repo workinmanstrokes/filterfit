@@ -19,7 +19,7 @@ import { decodeJpegScaled } from './jpeg-scale.js';
 // Every canvas the page paints stays inside this box. A 12MP or 200MP
 // camera frame is decoded down to it; nothing is drawn larger.
 export const WORKING_LONG_EDGE = 1600;
-export const EXPORT_LONG_EDGE = 1600;
+export const EXPORT_LONG_EDGE = 4096;
 // Passed to the Capacitor Camera plugin. The Android decoder subsamples to
 // this box (scripts/patch-capacitor-camera.mjs); a normal 12MP photo is
 // unchanged, and a 200MP frame never becomes an 800MB bitmap.
@@ -663,10 +663,11 @@ export async function loadPhoto(file, hooks = {}) {
 
   const hooked = typeof hooks.createImageBitmap === 'function';
   const headerOnlyJpeg = meta && meta.format === 'jpeg' && !meta.hasScan;
-  // HEIC, PNG, WebP and anything we cannot subsample must not be decoded at
-  // full size. Header-only JPEG fixtures still reach the mocked
-  // createImageBitmap so tests can see the resize options.
-  if (!hooked && !headerOnlyJpeg && rawLong > maxEdge) {
+  // Non-JPEG formats (HEIC, PNG, WebP, GIF) above maxEdge can be downscaled
+  // via createImageBitmap (in a worker when available) up to EXPORT_LONG_EDGE
+  // so normal iPhone HEIC photos and large screenshots open. Truly huge frames
+  // without a JPEG block subsampler are rejected to avoid OOM.
+  if (!hooked && !headerOnlyJpeg && rawLong > EXPORT_LONG_EDGE) {
     throw new PhotoLoadError('tooBig');
   }
 
